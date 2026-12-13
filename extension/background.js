@@ -10,6 +10,7 @@ const DEFAULTS = {
   unlockMin: 20,
   fallbackWaitSec: 90,
   fallbackUnlockMin: 5,
+  sites: {}, // per-site overrides: { reddit: { enabled, dailyLimitMin, unlockMin } }
 };
 
 const PROVIDER_DEFAULTS = {
@@ -106,17 +107,29 @@ async function addLog(entry) {
   await chrome.storage.local.set({ log: next });
 }
 
+// A site uses the global timers unless the user set its own, and is on unless switched off.
+function siteConfig(set, siteId) {
+  const own = set.sites?.[siteId] || {};
+  return {
+    enabled: own.enabled !== false,
+    dailyLimitMin: own.dailyLimitMin ?? set.dailyLimitMin,
+    unlockMin: own.unlockMin ?? set.unlockMin,
+  };
+}
+
 function toStatus(set, st, siteId) {
   const now = Date.now();
   const unlocked = st.unlockUntil > now;
-  const limitSec = Math.round(set.dailyLimitMin * 60);
+  const cfg = siteConfig(set, normalizeSite(siteId));
+  const limitSec = Math.round(cfg.dailyLimitMin * 60);
   return {
     site: normalizeSite(siteId),
+    enabled: cfg.enabled,
     limitSec,
     usedSec: st.usedSec,
     unlockUntil: unlocked ? st.unlockUntil : 0,
     unlocked,
-    blocked: !unlocked && st.usedSec >= limitSec,
+    blocked: cfg.enabled && !unlocked && st.usedSec >= limitSec,
     hasKey: !!set.apiKey,
     fallbackWaitSec: set.fallbackWaitSec,
   };
@@ -320,7 +333,7 @@ async function handleTick(msg) {
     const st = getSiteState(all, siteId);
     const unlocked = st.unlockUntil > Date.now();
     const sec = Math.max(0, Math.min(Number(msg.seconds) || 0, MAX_TICK_SEC));
-    if (!unlocked && sec > 0) st.usedSec += sec;
+    if (siteConfig(set, siteId).enabled && !unlocked && sec > 0) st.usedSec += sec;
     await setAllState(all);
     return toStatus(set, st, siteId);
   });
@@ -405,7 +418,7 @@ async function judgeUnlock(msg) {
     const all = await getAllState();
     const st = getSiteState(all, siteId);
     if (verdict.approve) {
-      st.unlockUntil = Date.now() + set.unlockMin * 60000;
+      st.unlockUntil = Date.now() + siteConfig(set, siteId).unlockMin * 60000;
       st.apiFailAt = 0;
       st.lastDeniedAt = 0;
     } else {

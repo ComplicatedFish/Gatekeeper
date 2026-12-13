@@ -27,6 +27,10 @@
     #status { font-size: 13px; margin-left: 4px; }
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
     td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    input[type="checkbox"] { width: auto; margin: 0; }
+    td input[type="number"] { margin: 0; }
+    td { vertical-align: middle; }
+    #log td { vertical-align: top; }
     .yes { color: var(--ok); font-weight: 600; }
     .no { color: var(--bad); font-weight: 600; }
     .note { font-size: 12.5px; color: var(--muted); margin-top: 24px; line-height: 1.5; }
@@ -81,6 +85,13 @@
       <input id="fallbackUnlockMin" type="number" min="1">
     </label>
   </div>
+
+  <h2>Per-site settings</h2>
+  <small>Leave a timer blank to use the global value above. Untick a site to stop limiting it.</small>
+  <table>
+    <thead><tr><th>Site</th><th>Limit it</th><th>Daily limit (minutes)</th><th>Unlock length (minutes)</th></tr></thead>
+    <tbody id="sites"></tbody>
+  </table>
 
   <button id="save">Save</button><button id="test" class="ghost">Test API key</button><span id="status"></span>
 

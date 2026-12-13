@@ -21,6 +21,7 @@ Used a time-limiting app before, but had to disable it when you needed a legitim
 
 ## How It Works
 
+* The daily limit and unlock length apply to every supported site. In settings you can give a site its own values, or turn limiting off for it.
 * Time counts only while a tracked tab is visible and focused, and resets each day.
 * When you appeal, your reason, the page URL and title, and visible page text are sent to your chosen AI provider. Your API key is stored only in this browser.
 * If the judge can't be reached (network failure, timeout, rate limit or server error), an emergency override unlocks a short pass after a wait, up to 2 times a day per site.

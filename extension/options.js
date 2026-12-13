@@ -7,6 +7,7 @@ const DEFAULTS = {
   unlockMin: 20,
   fallbackWaitSec: 90,
   fallbackUnlockMin: 5,
+  sites: {},
 };
 
 const PROVIDER_META = {
@@ -36,6 +37,8 @@ const PROVIDER_META = {
 const TEXT_FIELDS = ['provider', 'apiKey', 'baseUrl', 'model'];
 const NUM_FIELDS = { dailyLimitMin: 1, unlockMin: 1, fallbackWaitSec: 10, fallbackUnlockMin: 1 };
 const SITE_LABELS = { reddit: 'Reddit', youtube: 'YouTube', x: 'X', instagram: 'Instagram' };
+const NO_APPEAL_SITES = new Set(['instagram']); // no appeals, so no unlock length
+const SITE_FIELDS = ['dailyLimitMin', 'unlockMin'];
 
 const $ = (id) => document.getElementById(id);
 
@@ -62,10 +65,72 @@ function updateProviderHints(swapModelIfDefault = false) {
   }
 }
 
+// One row per site. A blank timer means "use the global setting", shown as the placeholder.
+function buildSiteRows() {
+  for (const [id, label] of Object.entries(SITE_LABELS)) {
+    const tr = document.createElement('tr');
+    const cell = (child) => {
+      const td = document.createElement('td');
+      td.append(child);
+      tr.append(td);
+    };
+    const input = (type, field) => {
+      const el = document.createElement('input');
+      el.type = type;
+      el.id = `${id}-${field}`;
+      el.setAttribute('aria-label', `${label} ${field}`);
+      if (type === 'number') el.min = NUM_FIELDS[field];
+      return el;
+    };
+    cell(label);
+    cell(input('checkbox', 'enabled'));
+    cell(input('number', 'dailyLimitMin'));
+    cell(NO_APPEAL_SITES.has(id) ? 'No appeals' : input('number', 'unlockMin'));
+    $('sites').append(tr);
+  }
+}
+
+function updateSitePlaceholders() {
+  for (const id of Object.keys(SITE_LABELS)) {
+    for (const field of SITE_FIELDS) {
+      const el = $(`${id}-${field}`);
+      if (el) el.placeholder = `Default (${$(field).value || DEFAULTS[field]})`;
+    }
+  }
+}
+
+function fillSiteRows(sites) {
+  for (const id of Object.keys(SITE_LABELS)) {
+    const own = sites[id] || {};
+    $(`${id}-enabled`).checked = own.enabled !== false;
+    for (const field of SITE_FIELDS) {
+      const el = $(`${id}-${field}`);
+      if (el) el.value = own[field] ?? '';
+    }
+  }
+  updateSitePlaceholders();
+}
+
+// Keep only what differs from the defaults.
+function readSiteRows() {
+  const sites = {};
+  for (const id of Object.keys(SITE_LABELS)) {
+    const own = {};
+    if (!$(`${id}-enabled`).checked) own.enabled = false;
+    for (const field of SITE_FIELDS) {
+      const raw = $(`${id}-${field}`)?.value;
+      if (raw && Number(raw) >= NUM_FIELDS[field]) own[field] = Number(raw);
+    }
+    if (Object.keys(own).length) sites[id] = own;
+  }
+  return sites;
+}
+
 function formatSiteLine(siteId, st) {
   const name = SITE_LABELS[siteId] || siteId.charAt(0).toUpperCase() + siteId.slice(1);
   const used = Math.round(st.usedSec / 60);
   const lim = Math.round(st.limitSec / 60);
+  if (st.enabled === false) return `${name}: not limited (turned off).`;
   let line = `${name}: ${used} of ${lim} min used today.`;
   if (st.unlocked) {
     line += ` Unlocked for another ${Math.ceil((st.unlockUntil - Date.now()) / 60000)} min.`;
@@ -81,6 +146,7 @@ async function load() {
   saved = s;
   [...TEXT_FIELDS, ...Object.keys(NUM_FIELDS)].forEach((k) => ($(k).value = s[k]));
   updateProviderHints(false);
+  fillSiteRows(s.sites);
 
   const st = await chrome.runtime.sendMessage({ type: 'status' });
   const usageEl = $('usage');
@@ -136,6 +202,7 @@ async function save() {
     const v = Number($(k).value);
     s[k] = Number.isFinite(v) && v >= min ? v : DEFAULTS[k];
   }
+  s.sites = readSiteRows();
   await ensureCustomOriginPermission(s.baseUrl);
   await chrome.storage.local.set({ settings: s });
   flash('Saved');
@@ -150,6 +217,7 @@ $('provider').addEventListener('change', () => {
   updateProviderHints(true);
 });
 $('save').addEventListener('click', save);
+SITE_FIELDS.forEach((f) => $(f).addEventListener('input', updateSitePlaceholders));
 $('test').addEventListener('click', async () => {
   await save();
   flash('Testing...');
@@ -158,4 +226,5 @@ $('test').addEventListener('click', async () => {
   else flash((r && r.error) || 'Test failed', false);
 });
 
+buildSiteRows();
 load();

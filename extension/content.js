@@ -14,7 +14,7 @@
   };
   const allowAppeal = site.allowAppeal !== false;
 
-  let st = { limitSec: 1800, usedSec: 0, unlockUntil: 0, fallbackWaitSec: 90 };
+  let st = { enabled: true, limitSec: 1800, usedSec: 0, unlockUntil: 0, fallbackWaitSec: 90 };
   let pending = 0; // seconds counted locally but not yet sent to the background
   let tickCount = 0;
   let alive = true;
@@ -23,7 +23,7 @@
   let prevOverflow = null;
 
   const unlocked = () => st.unlockUntil > Date.now();
-  const isBlocked = () => !unlocked() && st.usedSec >= st.limitSec;
+  const isBlocked = () => st.enabled && !unlocked() && st.usedSec >= st.limitSec;
   const mmss = (s) => {
     s = Math.max(0, Math.floor(s));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -41,6 +41,7 @@
   function applyStatus(s) {
     if (!s || s.limitSec === undefined) return;
     st = {
+      enabled: s.enabled !== false,
       limitSec: s.limitSec,
       usedSec: s.usedSec,
       unlockUntil: s.unlockUntil || 0,
@@ -257,7 +258,7 @@
       unlockPage();
     }
 
-    u.badge.hidden = blocked;
+    u.badge.hidden = blocked || !st.enabled;
     if (!blocked) {
       if (unlocked()) {
         u.badge.textContent = `Unlocked · ${mmss((st.unlockUntil - Date.now()) / 1000)} left`;
@@ -296,7 +297,7 @@
   const timer = setInterval(() => {
     if (!alive) return;
     const active = !document.hidden && document.hasFocus();
-    if (active && !unlocked() && st.usedSec < st.limitSec) {
+    if (active && st.enabled && !unlocked() && st.usedSec < st.limitSec) {
       st.usedSec++;
       pending++;
     }
