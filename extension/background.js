@@ -2,12 +2,20 @@
 // Owns per-site usage clocks, unlock timers, and the Gemini judge calls.
 
 const DEFAULTS = {
+  provider: 'gemini',
   apiKey: '',
+  baseUrl: '',
   model: 'gemini-3.5-flash-lite',
   dailyLimitMin: 30,
   unlockMin: 20,
   fallbackWaitSec: 90,
   fallbackUnlockMin: 5,
+};
+
+const PROVIDER_DEFAULTS = {
+  gemini: { model: 'gemini-3.5-flash-lite', baseUrl: 'https://generativelanguage.googleapis.com/v1beta' },
+  anthropic: { model: 'claude-haiku-4-5', baseUrl: 'https://api.anthropic.com/v1' },
+  openai: { model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1' },
 };
 
 const DEFAULT_SITE = 'reddit';
@@ -16,7 +24,6 @@ const NO_APPEAL_SITES = new Set(['instagram']);
 const MAX_TICK_SEC = 15; // a single tick can never add more than this
 const MAX_LOG = 50;
 const DENY_COOLDOWN_MS = 10000;
-const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
 
 // Per-site judge guidance; add entries here when adding new site adapters.
 const SITE_HINTS = {
@@ -134,43 +141,22 @@ Respond with JSON: {"approve": boolean, "message": string}. The message is addre
 If the page is clearly an entertainment page (related to memes, internet drama, or politics), insult the user in a humorous way and encourage them to get back to work`; 
 }
 
-async function callGemini(set, systemText, userText) {
+async function fetchJson(url, options) {
   const ctrl = new AbortController();
   const timeout = setTimeout(() => ctrl.abort(), 20000);
   try {
-    const res = await fetch(`${API_BASE}${encodeURIComponent(set.model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': set.apiKey },
-      signal: ctrl.signal,
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemText }] },
-        contents: [{ role: 'user', parts: [{ text: userText }] }],
-        generationConfig: {
-          temperature: 0,
-          maxOutputTokens: 1024,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: 'OBJECT',
-            properties: { approve: { type: 'BOOLEAN' }, message: { type: 'STRING' } },
-            required: ['approve', 'message'],
-          },
-        },
-      }),
-    });
+    const res = await fetch(url, { ...options, signal: ctrl.signal });
     if (!res.ok) {
       let detail = '';
       try {
-        detail = (await res.json()).error?.message || '';
+        const errBody = await res.json();
+        detail = errBody.error?.message || errBody.message || '';
       } catch {}
-      throw new Error(`HTTP ${res.status}${detail ? ': ' + detail.slice(0, 160) : ''}`);
+      const err = new Error(`HTTP ${res.status}${detail ? ': ' + detail.slice(0, 160) : ''}`);
+      err.status = res.status;
+      throw err;
     }
-    const data = await res.json();
-    const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-    if (!text) {
-      const why = data.promptFeedback?.blockReason || data.candidates?.[0]?.finishReason || 'unknown';
-      throw new Error(`empty response (${why})`);
-    }
-    return text;
+    return await res.json();
   } catch (e) {
     if (e.name === 'AbortError') throw new Error('request timed out');
     throw e;
@@ -179,9 +165,125 @@ async function callGemini(set, systemText, userText) {
   }
 }
 
+async function callGemini(set, systemText, userText) {
+  const base = (set.baseUrl || PROVIDER_DEFAULTS.gemini.baseUrl).replace(/\/+$/, '');
+  const model = set.model || PROVIDER_DEFAULTS.gemini.model;
+  const data = await fetchJson(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': set.apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemText }] },
+      contents: [{ role: 'user', parts: [{ text: userText }] }],
+      generationConfig: {
+        temperature: 0,
+        maxOutputTokens: 1024,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: { approve: { type: 'BOOLEAN' }, message: { type: 'STRING' } },
+          required: ['approve', 'message'],
+        },
+      },
+    }),
+  });
+  const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+  if (!text) {
+    const why = data.promptFeedback?.blockReason || data.candidates?.[0]?.finishReason || 'unknown';
+    throw new Error(`empty response (${why})`);
+  }
+  return text;
+}
+
+async function callAnthropic(set, systemText, userText) {
+  const base = (set.baseUrl || PROVIDER_DEFAULTS.anthropic.baseUrl).replace(/\/+$/, '');
+  const model = set.model || PROVIDER_DEFAULTS.anthropic.model;
+  const data = await fetchJson(`${base}/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': set.apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 512,
+      temperature: 0,
+      system: systemText,
+      messages: [{ role: 'user', content: userText }],
+    }),
+  });
+  const text = (data.content || [])
+    .filter((p) => p.type === 'text')
+    .map((p) => p.text || '')
+    .join('');
+  if (!text) throw new Error(`empty response (${data.stop_reason || 'unknown'})`);
+  return text;
+}
+
+async function callOpenAI(set, systemText, userText) {
+  const base = (set.baseUrl || PROVIDER_DEFAULTS.openai.baseUrl).replace(/\/+$/, '');
+  const model = set.model || PROVIDER_DEFAULTS.openai.model;
+  const headers = { 'Content-Type': 'application/json' };
+  if (set.apiKey) headers.Authorization = `Bearer ${set.apiKey}`;
+  const payload = {
+    model,
+    temperature: 0,
+    max_tokens: 512,
+    response_format: { type: 'json_object' },
+    messages: [
+      { role: 'system', content: systemText },
+      { role: 'user', content: userText },
+    ],
+  };
+
+  let data;
+  try {
+    data = await fetchJson(`${base}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+  } catch (e) {
+    // Some OpenAI-compatible backends reject response_format; retry once without it.
+    if (e.status === 400 && /response_format/i.test(e.message)) {
+      delete payload.response_format;
+      data = await fetchJson(`${base}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      });
+    } else {
+      throw e;
+    }
+  }
+  const text = data.choices?.[0]?.message?.content || '';
+  if (!text) throw new Error(`empty response (${data.choices?.[0]?.finish_reason || 'unknown'})`);
+  return text;
+}
+
+async function callLLM(set, systemText, userText) {
+  switch (set.provider || 'gemini') {
+    case 'anthropic':
+      return callAnthropic(set, systemText, userText);
+    case 'openai':
+      return callOpenAI(set, systemText, userText);
+    case 'gemini':
+    default:
+      return callGemini(set, systemText, userText);
+  }
+}
+
 function parseVerdict(text) {
   const cleaned = text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '').trim();
-  const o = JSON.parse(cleaned);
+  let o;
+  try {
+    o = JSON.parse(cleaned);
+  } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (!match) throw new Error('Judge returned invalid JSON.');
+    o = JSON.parse(match[0]);
+  }
   return { approve: o.approve === true, message: String(o.message || '').slice(0, 300) };
 }
 
@@ -200,7 +302,7 @@ async function judge(set, siteId, reason, msg) {
     '</PAGE_CONTENT>',
   ].join('\n');
   const systemText = buildJudgeSystem(siteId, msg.siteLabel);
-  return parseVerdict(await callGemini(set, systemText, userText));
+  return parseVerdict(await callLLM(set, systemText, userText));
 }
 
 // ---------- message handlers
@@ -262,7 +364,10 @@ async function handleUnlockRequest(msg) {
       return { ok: false, canFallback: true, error, status: toStatus(set, st, siteId) };
     });
 
-  if (!set.apiKey) return fail('No Gemini API key set. Add one in the extension options.');
+  const needsKey = (set.provider || 'gemini') !== 'openai' || !set.baseUrl;
+  if (!set.apiKey && needsKey) {
+    return fail('No API key set. Add one in the extension options.');
+  }
 
   const reason = String(msg.reason || '').trim();
   let verdict;
@@ -351,9 +456,10 @@ async function handleFallbackUnlock(msg) {
 
 async function handleTestKey() {
   const set = await getSettings();
-  if (!set.apiKey) return { ok: false, error: 'No API key saved yet.' };
+  const needsKey = (set.provider || 'gemini') !== 'openai' || !set.baseUrl;
+  if (!set.apiKey && needsKey) return { ok: false, error: 'No API key saved yet.' };
   try {
-    const text = await callGemini(
+    const text = await callLLM(
       set,
       'Reply with exactly this JSON: {"approve": true, "message": "ok"}',
       'ping',

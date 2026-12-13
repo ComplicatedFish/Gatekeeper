@@ -1,6 +1,6 @@
 # Gatekeeper
 
-Used a time-limiting app before, but had to disable it when you needed a legitimate resource after hitting the daily limit? Gatekeeper enforces a daily time limit on distracting websites, and when time runs out, you are able to justify your reason to an LLM judge (Gemini) to unlock a temporary 20-minute pass. No more excuses for doomscrolling or procrastination!
+Used a time-limiting app before, but had to disable it when you needed a legitimate resource after hitting the daily limit? Gatekeeper enforces a daily time limit on distracting websites, and when time runs out, you are able to justify your reason to an LLM judge (Gemini, ChatGPT, Claude, or a local model) to unlock a temporary 20-minute pass. No more excuses for doomscrolling or procrastination!
 
 ## Setup (Load Unpacked in Chrome)
 
@@ -8,8 +8,8 @@ Used a time-limiting app before, but had to disable it when you needed a legitim
 2. Enable **Developer mode** (top-right toggle).
 3. Click **Load unpacked** and select the `extension/` folder.
 4. Click the Gatekeeper extension icon (or open its **Extension options**) to:
-   - Enter your Gemini API key from [Google AI Studio](https://aistudio.google.com/).
-   - Adjust your daily limit (default: 30 min), unlock length (default: 20 min), or model (default: `gemini-3.5-flash-lite`).
+   - Choose your AI provider (**Google Gemini**, **Anthropic Claude**, or **OpenAI / OpenAI-compatible** with optional custom Base URL for OpenRouter, Groq, Ollama, etc.).
+   - Enter your API key, adjust your daily limit (default: 30 min), unlock length (default: 20 min), or model.
    - Click **Test API key** to verify connectivity.
 
 ## Supported Sites

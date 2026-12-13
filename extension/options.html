@@ -10,7 +10,7 @@
     .usage { background: #f1f3f9; border-radius: 10px; padding: 12px 14px; margin: 12px 0 20px; font-size: 14px; line-height: 1.6; }
     label { display: block; margin-top: 14px; font-size: 13px; font-weight: 600; }
     small { display: block; font-weight: 400; color: #666d80; margin-top: 2px; }
-    input { width: 100%; padding: 8px 10px; margin-top: 4px; font-size: 14px; border: 1px solid #c8cddc; border-radius: 8px; box-sizing: border-box; }
+    input, select { width: 100%; padding: 8px 10px; margin-top: 4px; font-size: 14px; border: 1px solid #c8cddc; border-radius: 8px; box-sizing: border-box; background: white; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
     button { margin-top: 18px; margin-right: 8px; padding: 9px 16px; font-size: 14px; border: 0; border-radius: 8px; background: #3d5afe; color: white; cursor: pointer; }
     button.ghost { background: #e3e6f2; color: #1c2030; }
@@ -26,13 +26,26 @@
   <h1>Gatekeeper</h1>
   <div class="usage" id="usage">Loading...</div>
 
-  <label>Gemini API key
+  <div class="grid">
+    <label>AI Provider
+      <select id="provider">
+        <option value="gemini">Google Gemini</option>
+        <option value="anthropic">Anthropic (Claude)</option>
+        <option value="openai">OpenAI / OpenAI-compatible</option>
+      </select>
+    </label>
+    <label>Model
+      <input id="model" type="text">
+      <small id="modelHint"></small>
+    </label>
+  </div>
+  <label>API key
     <input id="apiKey" type="password" autocomplete="off" placeholder="AIza...">
-    <small>Stored only in this browser (not synced). Get one at aistudio.google.com.</small>
+    <small id="keyHint">Stored only in this browser (not synced).</small>
   </label>
-  <label>Model
-    <input id="model" type="text">
-    <small>Default is <code>gemini-3.5-flash-lite</code>. You can swap in another Gemini model name here if needed.</small>
+  <label>Base URL (optional)
+    <input id="baseUrl" type="url" autocomplete="off" placeholder="">
+    <small>Leave blank for default. Use for OpenAI-compatible endpoints (e.g. OpenRouter, Groq, or Ollama).</small>
   </label>
   <div class="grid">
     <label>Daily limit (minutes)
@@ -59,7 +72,7 @@
   </table>
 
   <p class="note">
-    When you ask for an unlock, the extension sends your reason, the page URL and title, and visible page text (up to about 6,500 characters) to Google's Gemini API. Nothing else leaves your browser.
+    When you ask for an unlock, the extension sends your reason, the page URL and title, and visible page text (up to about 6,500 characters) to your configured AI provider. Nothing else leaves your browser.
     Time is counted only while a tracked tab is visible and focused.
   </p>
   <script src="options.js"></script>
