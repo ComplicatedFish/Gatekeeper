@@ -161,6 +161,7 @@
         title: document.title,
         content: site.extractPage(),
       });
+      if (!alive) return; // stop() removed the UI
       ui.ask.disabled = false;
       if (!res) return setMsg('Could not reach the extension. Reload the page.', true);
       if (res.status) applyStatus(res.status);
@@ -189,6 +190,7 @@
     ui.fbBtn.addEventListener('click', async () => {
       ui.fbBtn.disabled = true;
       const r = await send({ type: 'fallback-start' });
+      if (!alive) return;
       if (!r || !r.ok) {
         setMsg((r && r.error) || 'Override not available.', true);
         ui.fbBtn.disabled = false;
@@ -204,6 +206,7 @@
         }
         clearInterval(iv);
         const u = await send({ type: 'fallback-unlock' });
+        if (!alive) return;
         if (u && u.ok) {
           applyStatus(u.status);
           ui.fb.hidden = true;
@@ -270,7 +273,7 @@
   function stop() {
     alive = false;
     clearInterval(timer);
-    chrome.storage.onChanged.removeListener(onStorageChange);
+    chrome.storage?.onChanged.removeListener(onStorageChange); // gone once the context is invalidated
     unlockPage();
     if (ui) ui.host.remove();
     ui = null;
