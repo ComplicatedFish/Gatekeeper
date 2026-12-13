@@ -173,6 +173,7 @@
         ui.fb.hidden = true;
       } else {
         setMsg(res.message || 'Denied.', true);
+        ui.fb.hidden = true;
       }
       render();
     }

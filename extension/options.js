@@ -39,6 +39,8 @@ const SITE_LABELS = { reddit: 'Reddit', youtube: 'YouTube', x: 'X', instagram: '
 
 const $ = (id) => document.getElementById(id);
 
+let saved = DEFAULTS; // last settings read from storage
+
 function flash(text, ok = true) {
   const el = $('status');
   el.textContent = text;
@@ -76,6 +78,7 @@ function formatSiteLine(siteId, st) {
 async function load() {
   const { settings } = await chrome.storage.local.get('settings');
   const s = { ...DEFAULTS, ...(settings || {}) };
+  saved = s;
   [...TEXT_FIELDS, ...Object.keys(NUM_FIELDS)].forEach((k) => ($(k).value = s[k]));
   updateProviderHints(false);
 
@@ -139,7 +142,13 @@ async function save() {
   load();
 }
 
-$('provider').addEventListener('change', () => updateProviderHints(true));
+$('provider').addEventListener('change', () => {
+  // A key and base URL belong to one provider: never carry them over to another.
+  const same = $('provider').value === saved.provider;
+  $('apiKey').value = same ? saved.apiKey : '';
+  $('baseUrl').value = same ? saved.baseUrl : '';
+  updateProviderHints(true);
+});
 $('save').addEventListener('click', save);
 $('test').addEventListener('click', async () => {
   await save();

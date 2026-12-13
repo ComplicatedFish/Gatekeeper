@@ -24,6 +24,7 @@ const NO_APPEAL_SITES = new Set(['instagram']);
 const MAX_TICK_SEC = 15; // a single tick can never add more than this
 const MAX_LOG = 50;
 const DENY_COOLDOWN_MS = 10000;
+const MAX_FALLBACKS_PER_DAY = 2; // per site
 
 // Per-site judge guidance; add entries here when adding new site adapters.
 const SITE_HINTS = {
@@ -54,6 +55,7 @@ function freshSiteState() {
     unlockUntil: 0,
     apiFailAt: 0,
     fallbackStartAt: 0,
+    fallbackCount: 0,
     lastDeniedAt: 0,
   };
 }
@@ -63,6 +65,7 @@ function rollDay(siteState) {
   if (siteState.usageDate !== today) {
     siteState.usageDate = today;
     siteState.usedSec = 0;
+    siteState.fallbackCount = 0;
   }
   return siteState;
 }
@@ -154,11 +157,13 @@ async function fetchJson(url, options) {
       } catch {}
       const err = new Error(`HTTP ${res.status}${detail ? ': ' + detail.slice(0, 160) : ''}`);
       err.status = res.status;
+      err.outage = res.status === 408 || res.status === 429 || res.status >= 500;
       throw err;
     }
     return await res.json();
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error('request timed out');
+    if (e.name === 'AbortError') throw Object.assign(new Error('request timed out'), { outage: true });
+    if (e.name === 'TypeError') e.outage = true; // fetch rejects with TypeError on network failure
     throw e;
   } finally {
     clearTimeout(timeout);
@@ -355,13 +360,16 @@ async function handleUnlockRequest(msg) {
     return { ok: false, canFallback: false, error: `Please wait ${cooldownLeft}s before asking again.` };
   }
 
-  const fail = (error) =>
+  // Only a real outage opens the emergency override. Anything the user can cause from
+  // settings or page content (no key, rejected key, safety block) does not.
+  const fail = (error, outage = false) =>
     serial(async () => {
       const all = await getAllState();
       const st = getSiteState(all, siteId);
-      st.apiFailAt = Date.now();
+      st.apiFailAt = outage ? Date.now() : 0;
       await setAllState(all);
-      return { ok: false, canFallback: true, error, status: toStatus(set, st, siteId) };
+      const canFallback = outage && st.fallbackCount < MAX_FALLBACKS_PER_DAY;
+      return { ok: false, canFallback, error, status: toStatus(set, st, siteId) };
     });
 
   const needsKey = (set.provider || 'gemini') !== 'openai' || !set.baseUrl;
@@ -374,7 +382,7 @@ async function handleUnlockRequest(msg) {
   try {
     verdict = await judge(set, siteId, reason, msg);
   } catch (e) {
-    return fail(`Judge unreachable: ${e.message}`);
+    return fail(`${e.outage ? 'Judge unreachable' : 'Judge error'}: ${e.message}`, !!e.outage);
   }
 
   return serial(async () => {
@@ -386,6 +394,7 @@ async function handleUnlockRequest(msg) {
       st.lastDeniedAt = 0;
     } else {
       st.lastDeniedAt = Date.now();
+      st.apiFailAt = 0; // the judge answered, so any earlier outage is over
     }
     await setAllState(all);
     await addLog({
@@ -405,8 +414,8 @@ async function handleUnlockRequest(msg) {
   });
 }
 
-// Emergency fallback: only offered when the judge itself could not be reached.
-// A forced wait + short unlock, so a dead API key never locks you out of a needed page.
+// Emergency fallback: only offered when the judge could not be reached (network failure,
+// timeout, rate limit, server error). A forced wait + short unlock, capped per day.
 async function handleFallbackStart(msg) {
   return serial(async () => {
     const siteId = normalizeSite(msg && msg.site);
@@ -418,6 +427,9 @@ async function handleFallbackStart(msg) {
     const st = getSiteState(all, siteId);
     if (Date.now() - st.apiFailAt > 30 * 60000 || !st.apiFailAt) {
       return { ok: false, error: 'Override is only available when the judge is unreachable.' };
+    }
+    if (st.fallbackCount >= MAX_FALLBACKS_PER_DAY) {
+      return { ok: false, error: 'No emergency overrides left for today.' };
     }
     st.fallbackStartAt = Date.now();
     await setAllState(all);
@@ -438,6 +450,10 @@ async function handleFallbackUnlock(msg) {
     if (!st.fallbackStartAt || waited < set.fallbackWaitSec * 1000 - 1500) {
       return { ok: false, error: 'Wait for the countdown to finish.' };
     }
+    if (!st.apiFailAt || st.fallbackCount >= MAX_FALLBACKS_PER_DAY) {
+      return { ok: false, error: 'Override is no longer available.' };
+    }
+    st.fallbackCount += 1;
     st.unlockUntil = Date.now() + set.fallbackUnlockMin * 60000;
     st.fallbackStartAt = 0;
     st.apiFailAt = 0;
