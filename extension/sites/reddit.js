@@ -43,5 +43,8 @@
     placeholder:
       "e.g. Fixing a Docker build error. This thread describes the same error I'm getting.",
     extractPage,
+    // Never spot-check private pages.
+    isPrivate: () =>
+      location.hostname === 'chat.reddit.com' || /^\/(message|chat|settings)\b/.test(location.pathname),
   };
 })();

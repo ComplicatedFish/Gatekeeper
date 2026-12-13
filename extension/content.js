@@ -21,6 +21,11 @@
   let ui = null;
   let locked = false;
   let prevOverflow = null;
+  let checking = false; // a vigilant check is in flight
+  let penalized = false;
+  let pageUrl = location.href;
+  let pageSince = Date.now();
+  const SETTLE_MS = 20000; // don't judge a page the user has only just landed on
 
   const unlocked = () => st.unlockUntil > Date.now();
   const isBlocked = () => st.enabled && !unlocked() && st.usedSec >= st.limitSec;
@@ -46,13 +51,42 @@
       usedSec: s.usedSec,
       unlockUntil: s.unlockUntil || 0,
       fallbackWaitSec: s.fallbackWaitSec || 90,
+      penaltyUntil: s.penaltyUntil || 0,
+      penaltyMsg: s.penaltyMsg || '',
     };
   }
 
   async function flush() {
     const seconds = pending;
     pending = 0;
-    applyStatus(await send({ type: 'tick', seconds }));
+    const s = await send({ type: 'tick', seconds });
+    applyStatus(s);
+    if (s && s.checkDue) vigilCheck();
+  }
+
+  function trackPage() {
+    if (location.href === pageUrl) return;
+    pageUrl = location.href;
+    pageSince = Date.now();
+  }
+
+  // Vigilant enforcement: the background says when a check is due; only the tab in use answers.
+  async function vigilCheck() {
+    trackPage();
+    if (checking || document.hidden || !document.hasFocus()) return;
+    if (Date.now() - pageSince < SETTLE_MS || site.isPrivate?.()) return;
+    checking = true;
+    const res = await send({
+      type: 'vigil-check',
+      url: location.href,
+      title: document.title,
+      content: site.extractPage(),
+    });
+    checking = false;
+    if (alive && res && res.status) {
+      applyStatus(res.status);
+      render();
+    }
   }
 
   // ---------- UI (shadow DOM so site CSS can't touch it)
@@ -259,6 +293,19 @@
       unlockPage();
     }
 
+    const wait = (st.penaltyUntil || 0) - Date.now();
+    if (wait > 0) {
+      penalized = true;
+      u.ask.disabled = true;
+      u.fb.hidden = true;
+      u.msg.textContent = `Caught off task. ${st.penaltyMsg} You can appeal again in ${mmss(wait / 1000)}.`;
+      u.msg.className = 'msg bad';
+    } else if (penalized) {
+      penalized = false;
+      u.ask.disabled = false;
+      u.msg.textContent = '';
+    }
+
     u.badge.hidden = blocked || !st.enabled;
     if (!blocked) {
       if (unlocked()) {
@@ -303,6 +350,7 @@
       pending++;
     }
     tickCount++;
+    trackPage();
     if (pending >= 5 || tickCount % 5 === 0) flush();
     render();
   }, 1000);

@@ -86,6 +86,11 @@
     </label>
   </div>
 
+  <h2>Vigilant enforcement</h2>
+  <label><input id="vigilant" type="checkbox"> Spot-check me during unlocks
+    <small>At random times, the judge compares the page you're on with your reason. If it is clearly unrelated, the site locks, you can't appeal for 5 minutes, and every later unlock of that site today is 5 minutes shorter. Each check sends the page text to your AI provider.</small>
+  </label>
+
   <h2>Per-site settings</h2>
   <small>Leave a timer blank to use the global value above. Untick a site to stop limiting it. An approved YouTube video unlocks for its length plus 5 minutes (50 at most) instead of the unlock length.</small>
   <table>
@@ -102,7 +107,7 @@
   </table>
 
   <p class="note">
-    When you ask for an unlock, the extension sends your reason, the page URL and title, and visible page text (up to about 6,500 characters) to your configured AI provider. Nothing else leaves your browser.
+    When you ask for an unlock, the extension sends your reason, the page URL and title, and visible page text (up to about 6,500 characters) to your configured AI provider. With vigilant enforcement on, page text is also sent at random times during an unlock. Nothing else leaves your browser.
     Time is counted only while a tracked tab is visible and focused.
   </p>
   <script src="options.js"></script>

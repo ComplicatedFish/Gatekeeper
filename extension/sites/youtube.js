@@ -73,5 +73,7 @@
       'e.g. Watching a Docker networking tutorial or troubleshooting an audio driver issue.',
     extractPage,
     videoSeconds,
+    // Never spot-check private pages.
+    isPrivate: () => /^\/account\b/.test(location.pathname),
   };
 })();

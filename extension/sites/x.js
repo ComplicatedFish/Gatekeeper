@@ -40,5 +40,7 @@
     placeholder:
       'e.g. Checking an official library release thread or service outage status update.',
     extractPage,
+    // Never spot-check private pages.
+    isPrivate: () => /^\/(messages|i\/chat|settings)\b/.test(location.pathname),
   };
 })();

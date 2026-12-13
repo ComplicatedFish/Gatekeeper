@@ -8,6 +8,7 @@ const DEFAULTS = {
   fallbackWaitSec: 90,
   fallbackUnlockMin: 5,
   sites: {},
+  vigilant: false,
 };
 
 const PROVIDER_META = {
@@ -147,6 +148,7 @@ async function load() {
   [...TEXT_FIELDS, ...Object.keys(NUM_FIELDS)].forEach((k) => ($(k).value = s[k]));
   updateProviderHints(false);
   fillSiteRows(s.sites);
+  $('vigilant').checked = s.vigilant;
 
   const st = await chrome.runtime.sendMessage({ type: 'status' });
   const usageEl = $('usage');
@@ -175,7 +177,7 @@ async function load() {
     const verdict = document.createElement('td');
     const tag = document.createElement('span');
     tag.className = e.approve ? 'yes' : 'no';
-    tag.textContent = e.approve ? 'Approved' : 'Denied';
+    tag.textContent = e.approve ? 'Approved' : e.kind === 'check' ? 'Penalized' : 'Denied';
     verdict.append(tag, document.createElement('br'), document.createTextNode(e.message || ''));
     tr.append(when, siteCell, why, verdict);
     tbody.append(tr);
@@ -203,6 +205,7 @@ async function save() {
     s[k] = Number.isFinite(v) && v >= min ? v : DEFAULTS[k];
   }
   s.sites = readSiteRows();
+  s.vigilant = $('vigilant').checked;
   await ensureCustomOriginPermission(s.baseUrl);
   await chrome.storage.local.set({ settings: s });
   flash('Saved');
