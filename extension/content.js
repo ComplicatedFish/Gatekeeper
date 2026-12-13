@@ -226,6 +226,8 @@
       prevOverflow = document.documentElement.style.overflow;
       document.documentElement.style.setProperty('overflow', 'hidden', 'important');
     }
+    // A fullscreen element is drawn above everything, including the wall.
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     document.querySelectorAll('video, audio').forEach((m) => {
       try { m.pause(); } catch {}
     });

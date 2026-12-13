@@ -170,6 +170,28 @@ async function fetchJson(url, options) {
   }
 }
 
+// Models and OpenAI-compatible backends differ in which parameters they accept.
+// On a 400 that names one, drop or rename it and retry (each at most once).
+async function postAdapting(url, headers, payload) {
+  for (;;) {
+    try {
+      return await fetchJson(url, { method: 'POST', headers, body: JSON.stringify(payload) });
+    } catch (e) {
+      if (e.status !== 400) throw e;
+      if ('response_format' in payload && /response_format/i.test(e.message)) {
+        delete payload.response_format;
+      } else if ('temperature' in payload && /temperature/i.test(e.message)) {
+        delete payload.temperature;
+      } else if ('max_tokens' in payload && /max_completion_tokens/i.test(e.message)) {
+        delete payload.max_tokens;
+        payload.max_completion_tokens = 4096; // reasoning tokens count against this
+      } else {
+        throw e;
+      }
+    }
+  }
+}
+
 async function callGemini(set, systemText, userText) {
   const base = (set.baseUrl || PROVIDER_DEFAULTS.gemini.baseUrl).replace(/\/+$/, '');
   const model = set.model || PROVIDER_DEFAULTS.gemini.model;
@@ -202,22 +224,20 @@ async function callGemini(set, systemText, userText) {
 async function callAnthropic(set, systemText, userText) {
   const base = (set.baseUrl || PROVIDER_DEFAULTS.anthropic.baseUrl).replace(/\/+$/, '');
   const model = set.model || PROVIDER_DEFAULTS.anthropic.model;
-  const data = await fetchJson(`${base}/messages`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': set.apiKey,
-      'anthropic-version': '2023-06-01',
-      'anthropic-dangerous-direct-browser-access': 'true',
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 512,
-      temperature: 0,
-      system: systemText,
-      messages: [{ role: 'user', content: userText }],
-    }),
-  });
+  const headers = {
+    'Content-Type': 'application/json',
+    'x-api-key': set.apiKey,
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true',
+  };
+  const payload = {
+    model,
+    max_tokens: 2048, // a cap, with room for models that think before answering
+    temperature: 0,
+    system: systemText,
+    messages: [{ role: 'user', content: userText }],
+  };
+  const data = await postAdapting(`${base}/messages`, headers, payload);
   const text = (data.content || [])
     .filter((p) => p.type === 'text')
     .map((p) => p.text || '')
@@ -241,27 +261,7 @@ async function callOpenAI(set, systemText, userText) {
       { role: 'user', content: userText },
     ],
   };
-
-  let data;
-  try {
-    data = await fetchJson(`${base}/chat/completions`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload),
-    });
-  } catch (e) {
-    // Some OpenAI-compatible backends reject response_format; retry once without it.
-    if (e.status === 400 && /response_format/i.test(e.message)) {
-      delete payload.response_format;
-      data = await fetchJson(`${base}/chat/completions`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-      });
-    } else {
-      throw e;
-    }
-  }
+  const data = await postAdapting(`${base}/chat/completions`, headers, payload);
   const text = data.choices?.[0]?.message?.content || '';
   if (!text) throw new Error(`empty response (${data.choices?.[0]?.finish_reason || 'unknown'})`);
   return text;
@@ -343,7 +343,23 @@ async function handleStatus(msg) {
   });
 }
 
+const judging = new Set(); // sites with a request in flight
+
 async function handleUnlockRequest(msg) {
+  const siteId = normalizeSite(msg.site);
+  // Check and add with no await in between, so parallel requests can't slip past the cooldown.
+  if (judging.has(siteId)) {
+    return { ok: false, canFallback: false, error: 'The judge is already considering a request.' };
+  }
+  judging.add(siteId);
+  try {
+    return await judgeUnlock(msg);
+  } finally {
+    judging.delete(siteId);
+  }
+}
+
+async function judgeUnlock(msg) {
   const siteId = normalizeSite(msg.site);
   if (NO_APPEAL_SITES.has(siteId)) {
     return { ok: false, canFallback: false, error: 'Appeals are disabled for this site.' };
