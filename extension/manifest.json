@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Gatekeeper",
+  "version": "1.0.0",
+  "description": "Daily website time limit. When it runs out, an AI judge decides whether your reason for needing access is legit.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://generativelanguage.googleapis.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["*://*.reddit.com/*"],
+      "js": ["sites/reddit.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "action": {
+    "default_title": "Gatekeeper settings"
+  }
+}

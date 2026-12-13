@@ -1,0 +1,299 @@
+// Gatekeeper - site-agnostic content script.
+// Reads site metadata & page extractor from window.__gatekeeperSite (set by sites/*.js).
+
+(() => {
+  if (window.__gatekeeperActive) return;
+  window.__gatekeeperActive = true;
+
+  const site = window.__gatekeeperSite || {
+    id: location.hostname.replace(/^www\./, ''),
+    label: location.hostname.replace(/^www\./, ''),
+    placeholder: 'e.g. Looking up documentation or troubleshooting a specific issue.',
+    extractPage: () => ((document.body && document.body.innerText) || '').trim().slice(0, 6500),
+  };
+
+  let st = { limitSec: 1800, usedSec: 0, unlockUntil: 0, fallbackWaitSec: 90 };
+  let pending = 0; // seconds counted locally but not yet sent to the background
+  let tickCount = 0;
+  let alive = true;
+  let ui = null;
+  let locked = false;
+  let prevOverflow = null;
+
+  const unlocked = () => st.unlockUntil > Date.now();
+  const isBlocked = () => !unlocked() && st.usedSec >= st.limitSec;
+  const mmss = (s) => {
+    s = Math.max(0, Math.floor(s));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+
+  async function send(msg) {
+    try {
+      return await chrome.runtime.sendMessage({ site: site.id, ...msg });
+    } catch (e) {
+      if (/context invalidated/i.test(String(e))) stop(); // extension was reloaded
+      return null;
+    }
+  }
+
+  function applyStatus(s) {
+    if (!s || s.limitSec === undefined) return;
+    st = {
+      limitSec: s.limitSec,
+      usedSec: s.usedSec,
+      unlockUntil: s.unlockUntil || 0,
+      fallbackWaitSec: s.fallbackWaitSec || 90,
+    };
+  }
+
+  async function flush() {
+    const seconds = pending;
+    pending = 0;
+    applyStatus(await send({ type: 'tick', seconds }));
+  }
+
+  // ---------- UI (shadow DOM so site CSS can't touch it)
+
+  function ensureUi() {
+    if (ui) return ui;
+    const host = document.createElement('div');
+    host.id = 'gatekeeper-host';
+    const root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = `
+      <style>
+        :host { all: initial; }
+        * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+        [hidden] { display: none !important; }
+        .badge { position: fixed; right: 12px; bottom: 12px; z-index: 2147483646; pointer-events: none;
+          background: rgba(20,22,30,.78); color: #dfe3ee; font-size: 12px; padding: 5px 10px;
+          border-radius: 999px; border: 1px solid rgba(255,255,255,.12); }
+        .badge.warn { background: rgba(120,70,0,.85); color: #ffe7b8; }
+        .badge.open { background: rgba(10,80,50,.85); color: #c9ffe4; }
+        .wall { position: fixed; inset: 0; z-index: 2147483647; display: flex; align-items: center;
+          justify-content: center; padding: 24px; background: rgba(10,12,18,.93);
+          backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+        .card { width: min(520px, 100%); background: #171a23; color: #e8eaf0; border: 1px solid #2b3040;
+          border-radius: 16px; padding: 28px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+        h1 { margin: 0 0 6px; font-size: 22px; font-weight: 650; }
+        .sub { margin: 0 0 20px; color: #9aa3b8; font-size: 14px; }
+        label { display: block; font-size: 13px; color: #b9c0d4; margin-bottom: 6px; }
+        textarea { width: 100%; resize: vertical; min-height: 84px; background: #0f1118; color: #e8eaf0;
+          border: 1px solid #343a4d; border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none; }
+        textarea:focus { border-color: #6b8cff; }
+        .row { display: flex; gap: 10px; margin-top: 12px; }
+        button { cursor: pointer; border: 0; border-radius: 10px; padding: 10px 16px; font-size: 14px;
+          font-weight: 600; background: #5b7cff; color: white; }
+        button:disabled { opacity: .5; cursor: default; }
+        button.ghost { background: #262b3b; color: #cdd3e6; }
+        .msg { min-height: 20px; margin: 14px 0 0; font-size: 13px; color: #9aa3b8; line-height: 1.4; }
+        .msg.bad { color: #ff9b9b; }
+        #fb { margin-top: 12px; }
+      </style>
+      <div class="badge" hidden></div>
+      <div class="wall" hidden>
+        <div class="card">
+          <h1 id="title"></h1>
+          <p class="sub"></p>
+          <label for="why">Need it for something specific? Tell the judge why.</label>
+          <textarea id="why"></textarea>
+          <div class="row">
+            <button id="ask">Ask the judge</button>
+            <button id="leave" class="ghost">Never mind</button>
+          </div>
+          <p class="msg" id="msg"></p>
+          <div id="fb" hidden><button id="fbBtn" class="ghost">Judge unreachable: emergency override</button></div>
+        </div>
+      </div>`;
+    document.documentElement.appendChild(host);
+
+    // keep site keyboard shortcuts from firing while typing
+    ['keydown', 'keyup', 'keypress'].forEach((t) => host.addEventListener(t, (e) => e.stopPropagation()));
+
+    const q = (s) => root.querySelector(s);
+    ui = {
+      host,
+      badge: q('.badge'),
+      wall: q('.wall'),
+      title: q('#title'),
+      sub: q('.sub'),
+      why: q('#why'),
+      ask: q('#ask'),
+      leave: q('#leave'),
+      msg: q('#msg'),
+      fb: q('#fb'),
+      fbBtn: q('#fbBtn'),
+    };
+    ui.title.textContent = `${site.label} is closed for today`;
+    ui.why.placeholder = site.placeholder;
+
+    const setMsg = (t, bad) => {
+      ui.msg.textContent = t || '';
+      ui.msg.className = 'msg' + (bad ? ' bad' : '');
+    };
+
+    ui.leave.addEventListener('click', () => {
+      location.href = 'about:blank';
+    });
+
+    async function submitRequest() {
+      if (ui.ask.disabled) return;
+      const reason = ui.why.value.trim();
+      if (reason.length < 10) return setMsg('Say a bit more: what exactly are you trying to do?', true);
+      ui.ask.disabled = true;
+      setMsg(`The judge is reading the ${site.label} page...`);
+      const res = await send({
+        type: 'unlock-request',
+        siteLabel: site.label,
+        reason,
+        url: location.href,
+        title: document.title,
+        content: site.extractPage(),
+      });
+      ui.ask.disabled = false;
+      if (!res) return setMsg('Could not reach the extension. Reload the page.', true);
+      if (res.status) applyStatus(res.status);
+      if (res.ok === false) {
+        setMsg(res.error || 'Something went wrong.', true);
+        ui.fb.hidden = !res.canFallback;
+      } else if (res.approved) {
+        setMsg('');
+        ui.why.value = '';
+        ui.fb.hidden = true;
+      } else {
+        setMsg(res.message || 'Denied.', true);
+      }
+      render();
+    }
+
+    ui.ask.addEventListener('click', submitRequest);
+    ui.why.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        submitRequest();
+      }
+    });
+
+    ui.fbBtn.addEventListener('click', async () => {
+      ui.fbBtn.disabled = true;
+      const r = await send({ type: 'fallback-start' });
+      if (!r || !r.ok) {
+        setMsg((r && r.error) || 'Override not available.', true);
+        ui.fbBtn.disabled = false;
+        return;
+      }
+      let left = r.waitSec;
+      ui.fbBtn.textContent = `Override unlocks in ${left}s...`;
+      const iv = setInterval(async () => {
+        left--;
+        if (left > 0) {
+          ui.fbBtn.textContent = `Override unlocks in ${left}s...`;
+          return;
+        }
+        clearInterval(iv);
+        const u = await send({ type: 'fallback-unlock' });
+        if (u && u.ok) {
+          applyStatus(u.status);
+          ui.fb.hidden = true;
+          setMsg('');
+        } else {
+          setMsg((u && u.error) || 'Override failed.', true);
+        }
+        ui.fbBtn.disabled = false;
+        ui.fbBtn.textContent = 'Judge unreachable: emergency override';
+        render();
+      }, 1000);
+    });
+
+    return ui;
+  }
+
+  function lockPage() {
+    if (!locked) {
+      locked = true;
+      prevOverflow = document.documentElement.style.overflow;
+      document.documentElement.style.setProperty('overflow', 'hidden', 'important');
+    }
+    document.querySelectorAll('video, audio').forEach((m) => {
+      try { m.pause(); } catch {}
+    });
+  }
+
+  function unlockPage() {
+    if (!locked) return;
+    locked = false;
+    document.documentElement.style.overflow = prevOverflow || '';
+  }
+
+  function render() {
+    if (!alive) return;
+    const u = ensureUi();
+    const blocked = isBlocked();
+    const wasHidden = u.wall.hidden;
+    u.wall.hidden = !blocked;
+
+    if (blocked) {
+      u.sub.textContent = `You've used ${Math.round(st.usedSec / 60)} of ${Math.round(st.limitSec / 60)} minutes today.`;
+      lockPage();
+      if (wasHidden) u.why.focus();
+    } else {
+      unlockPage();
+    }
+
+    u.badge.hidden = blocked;
+    if (!blocked) {
+      if (unlocked()) {
+        u.badge.textContent = `Unlocked · ${mmss((st.unlockUntil - Date.now()) / 1000)} left`;
+        u.badge.className = 'badge open';
+      } else {
+        const left = st.limitSec - st.usedSec;
+        u.badge.textContent = `${site.label} · ${mmss(left)} left today`;
+        u.badge.className = 'badge' + (left < 300 ? ' warn' : '');
+      }
+    }
+  }
+
+  function stop() {
+    alive = false;
+    clearInterval(timer);
+    chrome.storage.onChanged.removeListener(onStorageChange);
+    unlockPage();
+    if (ui) ui.host.remove();
+    ui = null;
+  }
+
+  // ---------- multi-tab & settings sync
+
+  async function onStorageChange(changes, area) {
+    if (area !== 'local' || !alive) return;
+    if (changes.state || changes.settings) {
+      const s = await send({ type: 'status' });
+      applyStatus(s);
+      render();
+    }
+  }
+  chrome.storage.onChanged.addListener(onStorageChange);
+
+  // ---------- main loop: 1s UI tick, sync with background every 5s
+
+  const timer = setInterval(() => {
+    if (!alive) return;
+    const active = !document.hidden && document.hasFocus();
+    if (active && !unlocked() && st.usedSec < st.limitSec) {
+      st.usedSec++;
+      pending++;
+    }
+    tickCount++;
+    if (pending >= 5 || tickCount % 5 === 0) flush();
+    render();
+  }, 1000);
+
+  const resync = async () => {
+    if (!alive) return;
+    await flush();
+    render();
+  };
+  document.addEventListener('visibilitychange', resync);
+  window.addEventListener('focus', resync);
+
+  resync();
+})();

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Gatekeeper</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 680px; margin: 32px auto; padding: 0 16px; color: #1c2030; }
+    h1 { font-size: 22px; margin-bottom: 4px; }
+    h2 { font-size: 16px; margin-top: 32px; }
+    .usage { background: #f1f3f9; border-radius: 10px; padding: 12px 14px; margin: 12px 0 20px; font-size: 14px; line-height: 1.6; }
+    label { display: block; margin-top: 14px; font-size: 13px; font-weight: 600; }
+    small { display: block; font-weight: 400; color: #666d80; margin-top: 2px; }
+    input { width: 100%; padding: 8px 10px; margin-top: 4px; font-size: 14px; border: 1px solid #c8cddc; border-radius: 8px; box-sizing: border-box; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+    button { margin-top: 18px; margin-right: 8px; padding: 9px 16px; font-size: 14px; border: 0; border-radius: 8px; background: #3d5afe; color: white; cursor: pointer; }
+    button.ghost { background: #e3e6f2; color: #1c2030; }
+    #status { font-size: 13px; margin-left: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+    td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e3e6f2; vertical-align: top; }
+    .yes { color: #0a7d4a; font-weight: 600; }
+    .no { color: #b3261e; font-weight: 600; }
+    .note { font-size: 12.5px; color: #666d80; margin-top: 24px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <h1>Gatekeeper</h1>
+  <div class="usage" id="usage">Loading...</div>
+
+  <label>Gemini API key
+    <input id="apiKey" type="password" autocomplete="off" placeholder="AIza...">
+    <small>Stored only in this browser (not synced). Get one at aistudio.google.com.</small>
+  </label>
+  <label>Model
+    <input id="model" type="text">
+    <small>Default is <code>gemini-3.5-flash-lite</code>. You can swap in another Gemini model name here if needed.</small>
+  </label>
+  <div class="grid">
+    <label>Daily limit (minutes)
+      <input id="dailyLimitMin" type="number" min="1">
+    </label>
+    <label>Unlock length (minutes)
+      <input id="unlockMin" type="number" min="1">
+    </label>
+    <label>Fallback wait (seconds)
+      <input id="fallbackWaitSec" type="number" min="10">
+      <small>Only offered if the API call itself fails.</small>
+    </label>
+    <label>Fallback unlock (minutes)
+      <input id="fallbackUnlockMin" type="number" min="1">
+    </label>
+  </div>
+
+  <button id="save">Save</button><button id="test" class="ghost">Test API key</button><span id="status"></span>
+
+  <h2>Recent unlock requests</h2>
+  <table>
+    <thead><tr><th>When</th><th>Site</th><th>Reason</th><th>Verdict</th></tr></thead>
+    <tbody id="log"></tbody>
+  </table>
+
+  <p class="note">
+    When you ask for an unlock, the extension sends your reason, the page URL and title, and visible page text (up to about 6,500 characters) to Google's Gemini API. Nothing else leaves your browser.
+    Time is counted only while a tracked tab is visible and focused.
+  </p>
+  <script src="options.js"></script>
+</body>
+</html>
