@@ -26,6 +26,9 @@ const MAX_TICK_SEC = 15; // a single tick can never add more than this
 const MAX_LOG = 50;
 const DENY_COOLDOWN_MS = 10000;
 const MAX_FALLBACKS_PER_DAY = 2; // per site
+// An approved YouTube video unlocks for its length plus a margin.
+const MAX_VIDEO_SEC = 45 * 60;
+const VIDEO_MARGIN_SEC = 5 * 60;
 
 // Per-site judge guidance; add entries here when adding new site adapters.
 const SITE_HINTS = {
@@ -115,6 +118,13 @@ function siteConfig(set, siteId) {
     dailyLimitMin: own.dailyLimitMin ?? set.dailyLimitMin,
     unlockMin: own.unlockMin ?? set.unlockMin,
   };
+}
+
+// How long an approval unlocks the site for.
+function unlockMs(set, siteId, videoSec) {
+  const sec = Number(videoSec);
+  if (siteId === 'youtube' && sec > 0) return (Math.min(sec, MAX_VIDEO_SEC) + VIDEO_MARGIN_SEC) * 1000;
+  return siteConfig(set, siteId).unlockMin * 60000;
 }
 
 function toStatus(set, st, siteId) {
@@ -418,7 +428,7 @@ async function judgeUnlock(msg) {
     const all = await getAllState();
     const st = getSiteState(all, siteId);
     if (verdict.approve) {
-      st.unlockUntil = Date.now() + siteConfig(set, siteId).unlockMin * 60000;
+      st.unlockUntil = Date.now() + unlockMs(set, siteId, msg.videoSec);
       st.apiFailAt = 0;
       st.lastDeniedAt = 0;
     } else {

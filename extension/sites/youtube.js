@@ -39,6 +39,32 @@
     return parts.join('\n').slice(0, 6500);
   }
 
+  // Length of the video on a watch page, in seconds, or null if unknown.
+  // YouTube's structured data is checked first: during an ad, the player reports the ad's length.
+  function videoSeconds() {
+    const id = location.pathname === '/watch' && new URLSearchParams(location.search).get('v');
+    if (!id) return null;
+
+    for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+      let data;
+      try {
+        data = JSON.parse(script.textContent);
+      } catch {
+        continue;
+      }
+      if (data?.['@type'] !== 'VideoObject' || !String(data.embedUrl).endsWith(`/${id}`)) continue;
+      // A stream that is still live has no final length.
+      if ([].concat(data.publication || []).some((p) => p.isLiveBroadcast && !p.endDate)) return null;
+      const t = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(data.duration || '');
+      if (t) return (+t[1] || 0) * 3600 + (+t[2] || 0) * 60 + (+t[3] || 0);
+    }
+
+    const player = document.querySelector('#movie_player');
+    if (!player || player.classList.contains('ad-showing') || player.querySelector('.ytp-live')) return null;
+    const duration = player.querySelector('video')?.duration;
+    return Number.isFinite(duration) ? Math.round(duration) : null;
+  }
+
   window.__gatekeeperSite = {
     id: 'youtube',
     label: 'YouTube',
@@ -46,5 +72,6 @@
     placeholder:
       'e.g. Watching a Docker networking tutorial or troubleshooting an audio driver issue.',
     extractPage,
+    videoSeconds,
   };
 })();

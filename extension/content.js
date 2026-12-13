@@ -161,6 +161,7 @@
         url: location.href,
         title: document.title,
         content: site.extractPage(),
+        videoSec: site.videoSeconds?.(),
       });
       if (!alive) return; // stop() removed the UI
       ui.ask.disabled = false;
