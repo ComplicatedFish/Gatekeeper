@@ -17,15 +17,17 @@ function flash(text, ok = true) {
   el.style.color = ok ? '#0a7d4a' : '#b3261e';
 }
 
+const SITE_LABELS = { reddit: 'Reddit', youtube: 'YouTube', x: 'X', instagram: 'Instagram' };
+
 function formatSiteLine(siteId, st) {
-  const name = siteId.charAt(0).toUpperCase() + siteId.slice(1);
+  const name = SITE_LABELS[siteId] || siteId.charAt(0).toUpperCase() + siteId.slice(1);
   const used = Math.round(st.usedSec / 60);
   const lim = Math.round(st.limitSec / 60);
   let line = `${name}: ${used} of ${lim} min used today.`;
   if (st.unlocked) {
     line += ` Unlocked for another ${Math.ceil((st.unlockUntil - Date.now()) / 60000)} min.`;
   } else if (st.blocked) {
-    line += ' Currently locked.';
+    line += siteId === 'instagram' ? ' Locked for today (appeals disabled).' : ' Currently locked.';
   }
   return line;
 }

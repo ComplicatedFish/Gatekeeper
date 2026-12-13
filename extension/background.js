@@ -11,6 +11,8 @@ const DEFAULTS = {
 };
 
 const DEFAULT_SITE = 'reddit';
+const KNOWN_SITES = ['reddit', 'youtube', 'x', 'instagram'];
+const NO_APPEAL_SITES = new Set(['instagram']);
 const MAX_TICK_SEC = 15; // a single tick can never add more than this
 const MAX_LOG = 50;
 const DENY_COOLDOWN_MS = 10000;
@@ -20,6 +22,10 @@ const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const SITE_HINTS = {
   reddit:
     'The user is on Reddit. If the page is a general feed/front page rather than a specific thread, only approve if the reason clearly needs a specific lookup, and tell them to open the relevant thread.',
+  youtube:
+    'The user is on YouTube. Approve for tutorials, coding/tech help, educational lectures, or specific troubleshooting videos. Reject entertainment, vlogs, Shorts scrolling, music/gaming streams, or browsing the home feed without a specific lookup.',
+  x:
+    'The user is on X (Twitter). Approve for specific technical announcements, library/tool release notes, outage updates, or concrete work/research threads. Reject doomscrolling the timeline, drama, politics, memes, or vague browsing.',
 };
 
 // ---------- storage helpers (serialized so concurrent ticks don't clobber each other)
@@ -220,8 +226,11 @@ async function handleStatus(msg) {
     const all = await getAllState();
     const st = getSiteState(all, siteId);
     const sites = {};
+    for (const id of KNOWN_SITES) {
+      sites[id] = toStatus(set, getSiteState(all, id), id);
+    }
     for (const [id, siteState] of Object.entries(all.sites)) {
-      sites[id] = toStatus(set, siteState, id);
+      if (!sites[id]) sites[id] = toStatus(set, siteState, id);
     }
     return { ...toStatus(set, st, siteId), sites };
   });
@@ -229,6 +238,9 @@ async function handleStatus(msg) {
 
 async function handleUnlockRequest(msg) {
   const siteId = normalizeSite(msg.site);
+  if (NO_APPEAL_SITES.has(siteId)) {
+    return { ok: false, canFallback: false, error: 'Appeals are disabled for this site.' };
+  }
   const set = await getSettings();
 
   const cooldownLeft = await serial(async () => {
@@ -293,6 +305,9 @@ async function handleUnlockRequest(msg) {
 async function handleFallbackStart(msg) {
   return serial(async () => {
     const siteId = normalizeSite(msg && msg.site);
+    if (NO_APPEAL_SITES.has(siteId)) {
+      return { ok: false, error: 'Appeals and overrides are disabled for this site.' };
+    }
     const set = await getSettings();
     const all = await getAllState();
     const st = getSiteState(all, siteId);
@@ -308,6 +323,9 @@ async function handleFallbackStart(msg) {
 async function handleFallbackUnlock(msg) {
   return serial(async () => {
     const siteId = normalizeSite(msg && msg.site);
+    if (NO_APPEAL_SITES.has(siteId)) {
+      return { ok: false, error: 'Appeals and overrides are disabled for this site.' };
+    }
     const set = await getSettings();
     const all = await getAllState();
     const st = getSiteState(all, siteId);

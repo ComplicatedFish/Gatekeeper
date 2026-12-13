@@ -16,6 +16,21 @@
       "matches": ["*://*.reddit.com/*"],
       "js": ["sites/reddit.js", "content.js"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://*.youtube.com/*"],
+      "js": ["sites/youtube.js", "content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://*.x.com/*", "*://*.twitter.com/*"],
+      "js": ["sites/x.js", "content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["*://*.instagram.com/*"],
+      "js": ["sites/instagram.js", "content.js"],
+      "run_at": "document_idle"
     }
   ],
   "options_ui": { "page": "options.html", "open_in_tab": true },

@@ -8,9 +8,11 @@
   const site = window.__gatekeeperSite || {
     id: location.hostname.replace(/^www\./, ''),
     label: location.hostname.replace(/^www\./, ''),
+    allowAppeal: true,
     placeholder: 'e.g. Looking up documentation or troubleshooting a specific issue.',
     extractPage: () => ((document.body && document.body.innerText) || '').trim().slice(0, 6500),
   };
+  const allowAppeal = site.allowAppeal !== false;
 
   let st = { limitSec: 1800, usedSec: 0, unlockUntil: 0, fallbackWaitSec: 90 };
   let pending = 0; // seconds counted locally but not yet sent to the background
@@ -94,8 +96,11 @@
         <div class="card">
           <h1 id="title"></h1>
           <p class="sub"></p>
-          <label for="why">Need it for something specific? Tell the judge why.</label>
-          <textarea id="why"></textarea>
+          <div id="appealBox">
+            <label for="why">Need it for something specific? Tell the judge why.</label>
+            <textarea id="why"></textarea>
+          </div>
+          <p id="noAppealNote" class="sub" hidden>Appeals are disabled for this site. Come back tomorrow.</p>
           <div class="row">
             <button id="ask">Ask the judge</button>
             <button id="leave" class="ghost">Never mind</button>
@@ -116,6 +121,8 @@
       wall: q('.wall'),
       title: q('#title'),
       sub: q('.sub'),
+      appealBox: q('#appealBox'),
+      noAppealNote: q('#noAppealNote'),
       why: q('#why'),
       ask: q('#ask'),
       leave: q('#leave'),
@@ -124,7 +131,12 @@
       fbBtn: q('#fbBtn'),
     };
     ui.title.textContent = `${site.label} is closed for today`;
-    ui.why.placeholder = site.placeholder;
+    ui.why.placeholder = site.placeholder || '';
+    if (!allowAppeal) {
+      ui.appealBox.hidden = true;
+      ui.ask.hidden = true;
+      ui.noAppealNote.hidden = false;
+    }
 
     const setMsg = (t, bad) => {
       ui.msg.textContent = t || '';
@@ -234,7 +246,7 @@
     if (blocked) {
       u.sub.textContent = `You've used ${Math.round(st.usedSec / 60)} of ${Math.round(st.limitSec / 60)} minutes today.`;
       lockPage();
-      if (wasHidden) u.why.focus();
+      if (wasHidden && allowAppeal) u.why.focus();
     } else {
       unlockPage();
     }
