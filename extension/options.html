@@ -3,27 +3,46 @@
 <head>
   <meta charset="utf-8">
   <title>Gatekeeper</title>
+  <script src="theme.js"></script>
   <style>
-    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 680px; margin: 32px auto; padding: 0 16px; color: #1c2030; }
+    :root { color-scheme: light dark; --text: light-dark(#1c2030, #e8eaf0); --muted: light-dark(#666d80, #9aa3b8);
+      --bg: light-dark(#fff, #12141b); --panel: light-dark(#f1f3f9, #1b1f2a); --line: light-dark(#e3e6f2, #2b3040);
+      --field: light-dark(#fff, #0f1118); --field-line: light-dark(#c8cddc, #343a4d);
+      --ok: light-dark(#0a7d4a, #4fd39a); --bad: light-dark(#b3261e, #ff9b9b); }
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .top label { display: flex; align-items: center; gap: 8px; margin: 0; }
+    .top select { width: auto; margin: 0; }
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 680px; margin: 32px auto; padding: 0 16px; color: var(--text); background: var(--bg); }
     h1 { font-size: 22px; margin-bottom: 4px; }
     h2 { font-size: 16px; margin-top: 32px; }
-    .usage { background: #f1f3f9; border-radius: 10px; padding: 12px 14px; margin: 12px 0 20px; font-size: 14px; line-height: 1.6; }
+    .usage { background: var(--panel); border-radius: 10px; padding: 12px 14px; margin: 12px 0 20px; font-size: 14px; line-height: 1.6; }
     label { display: block; margin-top: 14px; font-size: 13px; font-weight: 600; }
-    small { display: block; font-weight: 400; color: #666d80; margin-top: 2px; }
-    input, select { width: 100%; padding: 8px 10px; margin-top: 4px; font-size: 14px; border: 1px solid #c8cddc; border-radius: 8px; box-sizing: border-box; background: white; }
+    small { display: block; font-weight: 400; color: var(--muted); margin-top: 2px; }
+    input, select { width: 100%; padding: 8px 10px; margin-top: 4px; font-size: 14px; border: 1px solid var(--field-line); border-radius: 8px; box-sizing: border-box; background: var(--field); color: var(--text); }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
     button { margin-top: 18px; margin-right: 8px; padding: 9px 16px; font-size: 14px; border: 0; border-radius: 8px; background: #3d5afe; color: white; cursor: pointer; }
-    button.ghost { background: #e3e6f2; color: #1c2030; }
+    button.ghost { background: var(--line); color: var(--text); }
     #status { font-size: 13px; margin-left: 4px; }
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
-    td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e3e6f2; vertical-align: top; }
-    .yes { color: #0a7d4a; font-weight: 600; }
-    .no { color: #b3261e; font-weight: 600; }
-    .note { font-size: 12.5px; color: #666d80; margin-top: 24px; line-height: 1.5; }
+    td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .yes { color: var(--ok); font-weight: 600; }
+    .no { color: var(--bad); font-weight: 600; }
+    .note { font-size: 12.5px; color: var(--muted); margin-top: 24px; line-height: 1.5; }
   </style>
 </head>
 <body>
-  <h1>Gatekeeper</h1>
+  <div class="top">
+    <h1>Gatekeeper</h1>
+    <label>Theme
+      <select id="theme">
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </label>
+  </div>
   <div class="usage" id="usage">Loading...</div>
 
   <div class="grid">

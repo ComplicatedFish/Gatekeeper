@@ -44,7 +44,7 @@ let saved = DEFAULTS; // last settings read from storage
 function flash(text, ok = true) {
   const el = $('status');
   el.textContent = text;
-  el.style.color = ok ? '#0a7d4a' : '#b3261e';
+  el.style.color = ok ? 'var(--ok)' : 'var(--bad)';
 }
 
 function updateProviderHints(swapModelIfDefault = false) {
