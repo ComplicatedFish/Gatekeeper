@@ -14,7 +14,7 @@
   };
   const allowAppeal = site.allowAppeal !== false;
 
-  let st = { enabled: true, limitSec: 1800, usedSec: 0, unlockUntil: 0, fallbackWaitSec: 90 };
+  let st = { enabled: true, limitSec: 1800, usedSec: 0, unlockUntil: 0, fallbackWaitSec: 90, consented: true };
   let pending = 0; // seconds counted locally but not yet sent to the background
   let tickCount = 0;
   let alive = true;
@@ -53,6 +53,7 @@
       fallbackWaitSec: s.fallbackWaitSec || 90,
       penaltyUntil: s.penaltyUntil || 0,
       penaltyMsg: s.penaltyMsg || '',
+      consented: s.consented !== false,
     };
   }
 
@@ -136,6 +137,11 @@
             <textarea id="why"></textarea>
           </div>
           <p id="noAppealNote" class="sub" hidden>Appeals are disabled for this site. Come back tomorrow.</p>
+          <div id="consentNote" hidden>
+            <p class="sub">To judge your reason, Gatekeeper sends it to your AI provider along with this page's
+              address, title and visible text. It needs your OK first, in settings.</p>
+            <button id="openSettings">Review in settings</button>
+          </div>
           <div class="row">
             <button id="ask">Ask the judge</button>
             <button id="leave" class="ghost">Never mind</button>
@@ -164,12 +170,12 @@
       msg: q('#msg'),
       fb: q('#fb'),
       fbBtn: q('#fbBtn'),
+      consentNote: q('#consentNote'),
+      openSettings: q('#openSettings'),
     };
     ui.title.textContent = `${site.label} is closed for today`;
     ui.why.placeholder = site.placeholder || '';
     if (!allowAppeal) {
-      ui.appealBox.hidden = true;
-      ui.ask.hidden = true;
       ui.noAppealNote.hidden = false;
     }
 
@@ -177,6 +183,8 @@
       ui.msg.textContent = t || '';
       ui.msg.className = 'msg' + (bad ? ' bad' : '');
     };
+
+    ui.openSettings.addEventListener('click', () => send({ type: 'open-options' }));
 
     ui.leave.addEventListener('click', () => {
       location.href = 'about:blank';
@@ -285,10 +293,16 @@
     const wasHidden = u.wall.hidden;
     u.wall.hidden = !blocked;
 
+    // Until the user agrees to the data notice, there is nothing to appeal with.
+    const needsConsent = allowAppeal && !st.consented;
+    u.consentNote.hidden = !needsConsent;
+    u.appealBox.hidden = !allowAppeal || needsConsent;
+    u.ask.hidden = !allowAppeal || needsConsent;
+
     if (blocked) {
       u.sub.textContent = `You've used ${Math.round(st.usedSec / 60)} of ${Math.round(st.limitSec / 60)} minutes today.`;
       lockPage();
-      if (wasHidden && allowAppeal) u.why.focus();
+      if (wasHidden && allowAppeal && st.consented) u.why.focus();
     } else {
       unlockPage();
     }
@@ -332,7 +346,7 @@
 
   async function onStorageChange(changes, area) {
     if (area !== 'local' || !alive) return;
-    if (changes.state || changes.settings) {
+    if (changes.state || changes.settings || changes.consent) {
       const s = await send({ type: 'status' });
       applyStatus(s);
       render();

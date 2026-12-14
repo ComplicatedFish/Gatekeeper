@@ -43,6 +43,9 @@ const SITE_FIELDS = ['dailyLimitMin', 'unlockMin'];
 
 const $ = (id) => document.getElementById(id);
 
+// Must match CONSENT_VERSION in background.js.
+const CONSENT_VERSION = 1;
+
 let saved = DEFAULTS; // last settings read from storage
 
 function flash(text, ok = true) {
@@ -150,6 +153,14 @@ async function load() {
   fillSiteRows(s.sites);
   $('vigilant').checked = s.vigilant;
 
+  const { consent } = await chrome.storage.local.get('consent');
+  const agreed = consent?.version === CONSENT_VERSION;
+  $('consentBox').classList.toggle('agreed', agreed);
+  $('consentAsk').hidden = agreed;
+  $('consentDone').hidden = !agreed;
+  $('consentWhen').textContent = agreed ? `You agreed on ${new Date(consent.at).toLocaleDateString()}.` : '';
+  $('vigilant').disabled = !agreed;
+
   const st = await chrome.runtime.sendMessage({ type: 'status' });
   const usageEl = $('usage');
   usageEl.textContent = '';
@@ -220,6 +231,15 @@ $('provider').addEventListener('change', () => {
   updateProviderHints(true);
 });
 $('save').addEventListener('click', save);
+$('agree').addEventListener('click', async () => {
+  await chrome.storage.local.set({ consent: { version: CONSENT_VERSION, at: Date.now() } });
+  load();
+});
+$('withdraw').addEventListener('click', async () => {
+  // Withdrawing stops all requests to the provider, vigilant checks included.
+  await chrome.storage.local.remove('consent');
+  load();
+});
 SITE_FIELDS.forEach((f) => $(f).addEventListener('input', updateSitePlaceholders));
 $('test').addEventListener('click', async () => {
   await save();
