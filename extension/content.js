@@ -21,11 +21,13 @@
   let ui = null;
   let locked = false;
   let prevOverflow = null;
+  // vigilant:start
   let checking = false; // a vigilant check is in flight
   let penalized = false;
   let pageUrl = location.href;
   let pageSince = Date.now();
   const SETTLE_MS = 20000; // don't judge a page the user has only just landed on
+  // vigilant:end
 
   const unlocked = () => st.unlockUntil > Date.now();
   const isBlocked = () => st.enabled && !unlocked() && st.usedSec >= st.limitSec;
@@ -51,8 +53,8 @@
       usedSec: s.usedSec,
       unlockUntil: s.unlockUntil || 0,
       fallbackWaitSec: s.fallbackWaitSec || 90,
-      penaltyUntil: s.penaltyUntil || 0,
-      penaltyMsg: s.penaltyMsg || '',
+      penaltyUntil: s.penaltyUntil || 0, // vigilant-only
+      penaltyMsg: s.penaltyMsg || '', // vigilant-only
       consented: s.consented !== false,
     };
   }
@@ -62,9 +64,10 @@
     pending = 0;
     const s = await send({ type: 'tick', seconds });
     applyStatus(s);
-    if (s && s.checkDue) vigilCheck();
+    if (s && s.checkDue) vigilCheck(); // vigilant-only
   }
 
+  // vigilant:start
   function trackPage() {
     if (location.href === pageUrl) return;
     pageUrl = location.href;
@@ -89,6 +92,7 @@
       render();
     }
   }
+  // vigilant:end
 
   // ---------- UI (shadow DOM so site CSS can't touch it)
 
@@ -307,6 +311,7 @@
       unlockPage();
     }
 
+    // vigilant:start
     const wait = (st.penaltyUntil || 0) - Date.now();
     if (wait > 0) {
       penalized = true;
@@ -319,6 +324,7 @@
       u.ask.disabled = false;
       u.msg.textContent = '';
     }
+    // vigilant:end
 
     u.badge.hidden = blocked || !st.enabled;
     if (!blocked) {
@@ -364,7 +370,7 @@
       pending++;
     }
     tickCount++;
-    trackPage();
+    trackPage(); // vigilant-only
     if (pending >= 5 || tickCount % 5 === 0) flush();
     render();
   }, 1000);

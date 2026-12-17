@@ -1,6 +1,6 @@
 # Chrome Web Store dashboard: draft text
 
-Draft answers for the **Privacy practices** tab of the Chrome Web Store developer dashboard. They match what the code does as of this branch. If the code changes what it sends, update this file, the privacy policy (`docs/privacy.md`) and the in-extension notice together, and bump `CONSENT_VERSION` in `extension/background.js` and `extension/options.js`.
+Draft answers for the **Privacy practices** tab of the Chrome Web Store developer dashboard. They describe the store build made by `node scripts/build-store.mjs`, which leaves out vigilant enforcement (see the README). If the code changes what it sends, update this file, the privacy policy (`docs/privacy.md`) and the in-extension notice together, and bump `CONSENT_VERSION` in `extension/background.js` and `extension/options.js`.
 
 ## Single purpose
 
@@ -30,7 +30,7 @@ Draft answers for the **Privacy practices** tab of the Chrome Web Store develope
 
 **Content scripts on reddit.com, youtube.com, x.com, twitter.com and instagram.com** (if the form asks about host access through content scripts)
 
-> Counts time spent on these sites, shows the remaining time, locks the page when the daily limit runs out, and reads the visible page text only when the user asks for an unlock (or during an unlock if the user turned on vigilant enforcement).
+> Counts time spent on these sites, shows the remaining time, locks the page when the daily limit runs out, and reads the visible page text only when the user asks for an unlock.
 
 **Remote code**
 
@@ -40,7 +40,7 @@ Draft answers for the **Privacy practices** tab of the Chrome Web Store develope
 
 Tick these categories:
 
-- **Website content**: the visible text, title and address of the page the user is on, sent to the user's chosen AI provider when they ask for an unlock, and at random times during an unlock if they turned on vigilant enforcement.
+- **Website content**: the visible text, title and address of the page the user is on, sent to the user's chosen AI provider only when they ask for an unlock.
 - **Web browsing activity**: the address of that page, and the minutes used per limited site (kept locally only).
 - **Authentication information**: the user's own API key for their AI provider, stored locally and sent only to that provider with each request.
 
@@ -66,6 +66,6 @@ Add a short paragraph like this to the end of the listing description, so review
 
 ## Before you submit
 
-- Package only the `extension/` folder (zip its contents so `manifest.json` is at the top level).
+- Run `node scripts/build-store.mjs`, then zip the contents of `dist/store/` so `manifest.json` is at the top level. Don't upload the `extension/` folder itself: it has vigilant enforcement in it.
 - Screenshots: the settings page with the data notice, and a locked page with the appeal box.
 - Reviewers can test the appeal flow only with an API key. If you don't want to give them one, mention in the reviewer notes that they can use their own Gemini key from aistudio.google.com, or that a local Ollama server works with no key.
