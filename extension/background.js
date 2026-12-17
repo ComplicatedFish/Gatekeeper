@@ -35,6 +35,10 @@ const CHECK_GAP_MIN = [3, 8];
 const PENALTY_COOLDOWN_MS = 5 * 60000; // no new appeals
 const PENALTY_CUT_MS = 5 * 60000; // taken off each later unlock that day
 const MIN_UNLOCK_MS = 60000;
+// The user must agree to the data notice in settings before anything is sent to a provider.
+// Bump this when what gets sent changes, so the user is asked again.
+const CONSENT_VERSION = 1;
+const NO_CONSENT_ERROR = 'Gatekeeper needs your OK before it sends anything to your AI provider. Review the notice in settings.';
 
 // Per-site judge guidance; add entries here when adding new site adapters.
 const SITE_HINTS = {
@@ -88,8 +92,8 @@ function rollDay(siteState) {
 }
 
 async function getSettings() {
-  const { settings } = await chrome.storage.local.get('settings');
-  return { ...DEFAULTS, ...(settings || {}) };
+  const { settings, consent } = await chrome.storage.local.get(['settings', 'consent']);
+  return { ...DEFAULTS, ...(settings || {}), consented: consent?.version === CONSENT_VERSION };
 }
 
 async function getAllState() {
@@ -157,10 +161,11 @@ function toStatus(set, st, siteId) {
     unlocked,
     blocked: cfg.enabled && !unlocked && st.usedSec >= limitSec,
     hasKey: !!set.apiKey,
+    consented: set.consented,
     fallbackWaitSec: set.fallbackWaitSec,
     penaltyUntil: st.penaltyUntil > now ? st.penaltyUntil : 0,
     penaltyMsg: st.penaltyMsg,
-    checkDue: !!(set.vigilant && cfg.enabled && unlocked && st.unlockReason && now >= st.checkAt),
+    checkDue: !!(set.vigilant && set.consented && cfg.enabled && unlocked && st.unlockReason && now >= st.checkAt),
   };
 }
 
@@ -503,6 +508,9 @@ async function judgeUnlock(msg) {
       return { ok: false, canFallback, error, status: toStatus(set, st, siteId) };
     });
 
+  if (!set.consented) {
+    return { ok: false, canFallback: false, needsConsent: true, error: NO_CONSENT_ERROR };
+  }
   const needsKey = (set.provider || 'gemini') !== 'openai' || !set.baseUrl;
   if (!set.apiKey && needsKey) {
     return fail('No API key set. Add one in the extension options.');
@@ -609,6 +617,7 @@ async function handleFallbackUnlock(msg) {
 
 async function handleTestKey() {
   const set = await getSettings();
+  if (!set.consented) return { ok: false, error: 'Agree to the data notice above first.' };
   const needsKey = (set.provider || 'gemini') !== 'openai' || !set.baseUrl;
   if (!set.apiKey && needsKey) return { ok: false, error: 'No API key saved yet.' };
   try {
@@ -640,6 +649,9 @@ async function handle(msg) {
       return handleFallbackUnlock(msg);
     case 'test-key':
       return handleTestKey();
+    case 'open-options': // content scripts can't open the settings page themselves
+      await chrome.runtime.openOptionsPage();
+      return { ok: true };
     default:
       return { ok: false, error: 'unknown message' };
   }
@@ -653,3 +665,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 });
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+
+// Open settings on first install, so the data notice is the first thing the user sees.
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === 'install') chrome.runtime.openOptionsPage();
+});

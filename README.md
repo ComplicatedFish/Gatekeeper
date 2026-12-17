@@ -25,11 +25,17 @@ Used a time-limiting app before, but had to disable it when you needed a legitim
 * On YouTube, an approved appeal on a video unlocks for the video's length plus 5 minutes, up to 50 minutes. Other YouTube pages, live streams and videos of unknown length use the unlock length.
 * **Vigilant enforcement** (optional, off by default) spot-checks the page you're on at random times during an unlock. If it's clearly unrelated to your reason, the site locks, appeals pause for 5 minutes, and later unlocks of that site that day are 5 minutes shorter. Private pages such as messages and settings are never checked.
 * Time counts only while a tracked tab is visible and focused, and resets each day.
-* When you appeal, your reason, the page URL and title, and visible page text are sent to your chosen AI provider. Your API key is stored only in this browser.
+* Nothing is sent to an AI provider until you agree to the data notice in settings (see [Privacy](#privacy)).
 * If the judge can't be reached (network failure, timeout, rate limit or server error), an emergency override unlocks a short pass after a wait, up to 2 times a day per site.
 * The settings page follows your browser's light or dark preference, or you can pick one with the **Theme** menu.
 
 Gatekeeper is a tool for your own accountability, not a lock: you can always change its settings or disable the extension.
+
+## Privacy
+
+Gatekeeper has no server of its own, and the developer never receives your data. When you ask for an unlock, your reason and the current page's URL, title and visible text are sent straight from your browser to the AI provider you choose, with your API key. Vigilant enforcement, if you turn it on, sends the same page details at random times during an unlock. The extension asks for your agreement in its settings before sending anything, and you can withdraw it there at any time. Your API key, settings and unlock history stay in this browser's local storage.
+
+The use of information received by Gatekeeper adheres to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), including the Limited Use requirements. Full details are in the [privacy policy](https://complicatedfish.github.io/Gatekeeper/privacy.html) ([source](docs/privacy.md)).
 
 ## Project Structure
 
@@ -47,6 +53,8 @@ extension/
 ├── options.html        # Settings & unlock request audit log UI
 ├── options.js          # Settings persistence & status/log rendering
 └── theme.js            # Light/dark theme for the settings page
+docs/                   # GitHub Pages site: privacy policy
+STORE_LISTING.md        # Draft answers for the Chrome Web Store privacy tab
 ```
 
 ## Extending to Other Sites
