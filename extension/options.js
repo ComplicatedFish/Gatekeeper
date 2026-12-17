@@ -8,7 +8,7 @@ const DEFAULTS = {
   fallbackWaitSec: 90,
   fallbackUnlockMin: 5,
   sites: {},
-  vigilant: false,
+  vigilant: false, // vigilant-only
 };
 
 const PROVIDER_META = {
@@ -151,7 +151,7 @@ async function load() {
   [...TEXT_FIELDS, ...Object.keys(NUM_FIELDS)].forEach((k) => ($(k).value = s[k]));
   updateProviderHints(false);
   fillSiteRows(s.sites);
-  $('vigilant').checked = s.vigilant;
+  $('vigilant').checked = s.vigilant; // vigilant-only
 
   const { consent } = await chrome.storage.local.get('consent');
   const agreed = consent?.version === CONSENT_VERSION;
@@ -159,7 +159,7 @@ async function load() {
   $('consentAsk').hidden = agreed;
   $('consentDone').hidden = !agreed;
   $('consentWhen').textContent = agreed ? `You agreed on ${new Date(consent.at).toLocaleDateString()}.` : '';
-  $('vigilant').disabled = !agreed;
+  $('vigilant').disabled = !agreed; // vigilant-only
 
   const st = await chrome.runtime.sendMessage({ type: 'status' });
   const usageEl = $('usage');
@@ -216,7 +216,7 @@ async function save() {
     s[k] = Number.isFinite(v) && v >= min ? v : DEFAULTS[k];
   }
   s.sites = readSiteRows();
-  s.vigilant = $('vigilant').checked;
+  s.vigilant = $('vigilant').checked; // vigilant-only
   await ensureCustomOriginPermission(s.baseUrl);
   await chrome.storage.local.set({ settings: s });
   flash('Saved');
@@ -236,7 +236,7 @@ $('agree').addEventListener('click', async () => {
   load();
 });
 $('withdraw').addEventListener('click', async () => {
-  // Withdrawing stops all requests to the provider, vigilant checks included.
+  // Withdrawing stops all requests to the provider.
   await chrome.storage.local.remove('consent');
   load();
 });

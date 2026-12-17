@@ -11,7 +11,7 @@ const DEFAULTS = {
   fallbackWaitSec: 90,
   fallbackUnlockMin: 5,
   sites: {}, // per-site overrides: { reddit: { enabled, dailyLimitMin, unlockMin } }
-  vigilant: false,
+  vigilant: false, // vigilant-only
 };
 
 const PROVIDER_DEFAULTS = {
@@ -30,11 +30,13 @@ const MAX_FALLBACKS_PER_DAY = 2; // per site
 // An approved YouTube video unlocks for its length plus a margin.
 const MAX_VIDEO_SEC = 45 * 60;
 const VIDEO_MARGIN_SEC = 5 * 60;
+// vigilant:start
 // Vigilant enforcement: random on-task checks during an unlock, and the penalty for failing one.
 const CHECK_GAP_MIN = [3, 8];
 const PENALTY_COOLDOWN_MS = 5 * 60000; // no new appeals
 const PENALTY_CUT_MS = 5 * 60000; // taken off each later unlock that day
 const MIN_UNLOCK_MS = 60000;
+// vigilant:end
 // The user must agree to the data notice in settings before anything is sent to a provider.
 // Bump this when what gets sent changes, so the user is asked again.
 const CONSENT_VERSION = 1;
@@ -71,12 +73,14 @@ function freshSiteState() {
     fallbackStartAt: 0,
     fallbackCount: 0,
     lastDeniedAt: 0,
+    // vigilant:start
     unlockReason: '', // why the current unlock was approved; empty means nothing to check
     unlockTitle: '',
     checkAt: 0,
     strikes: 0,
     penaltyUntil: 0,
     penaltyMsg: '',
+    // vigilant:end
   };
 }
 
@@ -86,7 +90,7 @@ function rollDay(siteState) {
     siteState.usageDate = today;
     siteState.usedSec = 0;
     siteState.fallbackCount = 0;
-    siteState.strikes = 0;
+    siteState.strikes = 0; // vigilant-only
   }
   return siteState;
 }
@@ -138,13 +142,11 @@ function siteConfig(set, siteId) {
 }
 
 // How long an approval unlocks the site for.
-function unlockMs(set, siteId, videoSec, strikes) {
+function unlockMs(set, siteId, videoSec) {
   const sec = Number(videoSec);
-  const base =
-    siteId === 'youtube' && sec > 0
-      ? (Math.min(sec, MAX_VIDEO_SEC) + VIDEO_MARGIN_SEC) * 1000
-      : siteConfig(set, siteId).unlockMin * 60000;
-  return strikes ? Math.max(MIN_UNLOCK_MS, base - strikes * PENALTY_CUT_MS) : base;
+  return siteId === 'youtube' && sec > 0
+    ? (Math.min(sec, MAX_VIDEO_SEC) + VIDEO_MARGIN_SEC) * 1000
+    : siteConfig(set, siteId).unlockMin * 60000;
 }
 
 function toStatus(set, st, siteId) {
@@ -163,9 +165,9 @@ function toStatus(set, st, siteId) {
     hasKey: !!set.apiKey,
     consented: set.consented,
     fallbackWaitSec: set.fallbackWaitSec,
-    penaltyUntil: st.penaltyUntil > now ? st.penaltyUntil : 0,
-    penaltyMsg: st.penaltyMsg,
-    checkDue: !!(set.vigilant && set.consented && cfg.enabled && unlocked && st.unlockReason && now >= st.checkAt),
+    penaltyUntil: st.penaltyUntil > now ? st.penaltyUntil : 0, // vigilant-only
+    penaltyMsg: st.penaltyMsg, // vigilant-only
+    checkDue: !!(set.vigilant && set.consented && cfg.enabled && unlocked && st.unlockReason && now >= st.checkAt), // vigilant-only
   };
 }
 
@@ -357,6 +359,7 @@ async function judge(set, siteId, reason, msg) {
   return parseVerdict(await callLLM(set, systemText, userText));
 }
 
+// vigilant:start
 // ---------- vigilant enforcement
 
 function buildVigilSystem(siteId) {
@@ -426,6 +429,7 @@ async function handleVigilCheck(msg) {
     return { ok: true, onTask: false, status: toStatus(set, st, siteId) };
   });
 }
+// vigilant:end
 
 // ---------- message handlers
 
@@ -488,7 +492,7 @@ async function judgeUnlock(msg) {
     const st = getSiteState(all, siteId);
     const waitMs = Math.max(
       DENY_COOLDOWN_MS - (Date.now() - (st.lastDeniedAt || 0)),
-      st.penaltyUntil - Date.now(),
+      st.penaltyUntil - Date.now(), // vigilant-only
     );
     return waitMs > 0 ? Math.ceil(waitMs / 1000) : 0;
   });
@@ -528,12 +532,15 @@ async function judgeUnlock(msg) {
     const all = await getAllState();
     const st = getSiteState(all, siteId);
     if (verdict.approve) {
-      const ms = unlockMs(set, siteId, msg.videoSec, st.strikes);
+      let ms = unlockMs(set, siteId, msg.videoSec);
+      if (st.strikes) ms = Math.max(MIN_UNLOCK_MS, ms - st.strikes * PENALTY_CUT_MS); // vigilant-only
       st.unlockUntil = Date.now() + ms;
+      // vigilant:start
       st.unlockReason = reason.slice(0, 500);
       st.unlockTitle = String(msg.title || '').slice(0, 300);
       // First check lands somewhere in the middle of the window (or of its first 8 minutes).
       st.checkAt = Date.now() + Math.min(ms, CHECK_GAP_MIN[1] * 60000) * (0.25 + Math.random() * 0.5);
+      // vigilant:end
       st.apiFailAt = 0;
       st.lastDeniedAt = 0;
     } else {
@@ -599,7 +606,9 @@ async function handleFallbackUnlock(msg) {
     }
     st.fallbackCount += 1;
     st.unlockUntil = Date.now() + set.fallbackUnlockMin * 60000;
+    // vigilant:start
     st.unlockReason = ''; // no stated reason, so nothing to check against
+    // vigilant:end
     st.fallbackStartAt = 0;
     st.apiFailAt = 0;
     await setAllState(all);
@@ -639,8 +648,10 @@ async function handle(msg) {
       return handleTick(msg);
     case 'status':
       return handleStatus(msg);
+    // vigilant:start
     case 'vigil-check':
       return handleVigilCheck(msg);
+    // vigilant:end
     case 'unlock-request':
       return handleUnlockRequest(msg);
     case 'fallback-start':

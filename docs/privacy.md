@@ -4,7 +4,7 @@ title: Gatekeeper privacy policy
 
 # Gatekeeper privacy policy
 
-Last updated: December 14, 2026
+Last updated: December 17, 2026
 
 Gatekeeper is a Chrome extension that puts a daily time limit on distracting websites. When the limit runs out, you can explain why you need the site, and an AI model that you choose decides whether to unlock it for a while.
 
@@ -22,7 +22,7 @@ Gatekeeper sends data only to the AI provider you choose in its settings, and on
 Data is sent directly from your browser to that provider over HTTPS (or to `localhost` for a local model). It is sent at these times:
 
 - **When you ask for an unlock** on a locked site: the reason you type, the address and title of the page you are on, and the visible text of that page (about 6,500 characters at most, such as a post, its comments, or a video's description).
-- **If you turn on vigilant enforcement** (off by default): the address, title and visible text of the page you are on, together with the reason you gave, at random times during an unlock, without you pressing anything. Private pages such as messages and account settings are never checked.
+- **If you turn on vigilant enforcement** (off by default, and only in the version you load yourself from GitHub; the Chrome Web Store version doesn't have it): the address, title and visible text of the page you are on, together with the reason you gave, at random times during an unlock, without you pressing anything. Private pages such as messages and account settings are never checked.
 - **When you press Test API key**: a short test message.
 - **With every request**: your API key, which the provider needs to accept the request.
 
@@ -51,7 +51,7 @@ The use of information received by Gatekeeper adheres to the [Chrome Web Store U
 
 - Nothing is sent until you agree to the data notice in Gatekeeper's settings.
 - You can withdraw your agreement at any time with the Withdraw button in settings. Gatekeeper then sends nothing until you agree again.
-- You can turn off vigilant enforcement, or turn off limiting for any site.
+- You can turn off limiting for any site, and, in the GitHub version, turn off vigilant enforcement.
 - Removing the extension from Chrome deletes everything it stored.
 
 ## Changes to this policy

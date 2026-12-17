@@ -61,7 +61,9 @@
     <p>Gatekeeper has no server of its own. To judge an unlock request, it sends data straight from this browser to the AI provider you choose below (Google, Anthropic, OpenAI, or the base URL you enter). The provider handles it under its own privacy policy.</p>
     <ul>
       <li><b>When you ask for an unlock:</b> your reason, the page's address and title, and the page's visible text (about 6,500 characters at most), such as a post, its comments or a video description.</li>
+      <!-- vigilant:start -->
       <li><b>If you turn on vigilant enforcement:</b> the same page details, at random times during an unlock, without you pressing anything.</li>
+      <!-- vigilant:end -->
       <li><b>With every request, including Test API key:</b> your API key, which the provider needs to answer.</li>
     </ul>
     <p>Your API key, settings and unlock history are kept only in this browser's local storage. They aren't synced, and the developer never receives any of it. Nothing is sent until you agree, and you can withdraw at any time. <a href="https://complicatedfish.github.io/Gatekeeper/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
@@ -106,10 +108,12 @@
     </label>
   </div>
 
+  <!-- vigilant:start -->
   <h2>Vigilant enforcement</h2>
   <label><input id="vigilant" type="checkbox"> Spot-check me during unlocks
     <small><span class="warn">This sends page content to your AI provider without you pressing anything.</span> At random times during an unlock, Gatekeeper sends the address, title and visible text of the page you're on, and your reason, to your AI provider, which checks whether the page matches the reason. If it's clearly unrelated, the site locks, you can't appeal for 5 minutes, and every later unlock of that site today is 5 minutes shorter. Private pages such as messages and settings are never checked. Off by default, and only available after you agree to the notice above.</small>
   </label>
+  <!-- vigilant:end -->
 
   <h2>Per-site settings</h2>
   <small>Leave a timer blank to use the global value above. Untick a site to stop limiting it. An approved YouTube video unlocks for its length plus 5 minutes (50 at most) instead of the unlock length.</small>
